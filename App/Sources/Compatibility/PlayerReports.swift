@@ -159,6 +159,8 @@ final class PlayerReports {
     /// The game's totals to the server. Quietly does nothing where App Attest isn't available
     /// (the simulator) or the server can't be reached; the next session sends them again.
     private func send(appID: UInt32) async {
+        // The compatibility list is keyed by Steam app id: a local game has no entry to report on.
+        guard !LocalGameRegistry.isLocal(appID) else { return }
         guard isSharing, let keyID = await registerIfNeeded() else { return }
         let totals = totals(appID)
         guard !totals.engine.isEmpty else { return }

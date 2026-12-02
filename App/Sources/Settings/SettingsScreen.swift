@@ -21,6 +21,7 @@ struct SettingsScreen: View {
             Form {
                 SettingsAccountSection()
                 SettingsStorageSection()
+                SettingsLocalGamesSection()
                 Section {
                     NavigationLink {
                         CollectionsScreen()

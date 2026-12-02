@@ -20,8 +20,14 @@ struct PrimaryGameButton: View {
         let appID = game.appID
         switch games.stage(for: appID) {
         case .notInstalled:
-            action("Download", "arrow.down.circle.fill", .blue, perform: download)
-                .disabled(!steam.isLoggedOn)
+            if game.isLocal {
+                // Only the player can put these files back: Steam has no copy of them.
+                action("Files Missing", "exclamationmark.triangle", .gray) {}
+                    .disabled(true)
+            } else {
+                action("Download", "arrow.down.circle.fill", .blue, perform: download)
+                    .disabled(!steam.isLoggedOn)
+            }
         case .queued:
             action("Queued", "clock", .gray, perform: pause)
         case .preparing, .downloading:

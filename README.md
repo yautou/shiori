@@ -2,9 +2,25 @@
 
 A player for the visual novels you own, on iPhone, iPad and Apple TV. Sign in with your Steam account, download your PC games onto the device, add patches through the Files app, and play them with touch, a keyboard and pointer, or a controller.
 
-Shiori doesn't include or sell any games, and this repository holds no game content. It plays the games your account owns.
+Shiori doesn't include or sell any games, and this repository holds no game content. It plays the games your account owns, and games you bring yourself (see [Local games](#local-games)).
 
 [Join the TestFlight beta](https://testflight.apple.com/join/p6CHjMne) · [Website](https://ocramer.com/apps/shiori) · [Support](https://ocramer.com/apps/shiori/support) · [Privacy Policy](https://ocramer.com/apps/shiori/privacy) · [Compatibility](https://compat.ocramer.com) · [Patches](https://github.com/OWCramer/shiori-patches)
+
+## Local games
+
+A game you already have on your computer plays without a Steam account. Put its folder in Shiori's `Games` folder — Files › On My iPhone › Shiori › Games, Finder, or iTunes' File Sharing — and it shows up in the library, opened on whichever engine its files belong to (Ren'Py, KiriKiri, Artemis, Siglus, Luca System, CatSystem2).
+
+Nothing is copied: the folder is renamed to the library's own `<app id>-<name>` and its files are moved under `base/` on the same volume, next to `saves/` and `patch/` the way a downloaded game's are. Shiori keeps its entry in `local-games.json`, so it's there next launch; deleting the game from its page removes both.
+
+`local.json` beside the game's files is optional, and carries what a folder name can't:
+
+```json
+{ "name": "Summer Pockets", "garbro": "Summer Pockets" }
+```
+
+`garbro` matters for KiriKiri titles whose `data.xp3` is encrypted (most commercial ones): it's the title GARbro's database spells the game's CxDec/Hx scheme under, and Shiori fetches the key by it. A game whose archives Shiori still can't open says so on its page instead of failing at startup.
+
+What local games don't get is everything Steam does around them: downloading and verifying files, beta branches, Steam Cloud, and the compatibility list's reports.
 
 ## Engines
 

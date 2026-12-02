@@ -29,6 +29,18 @@ struct LibraryGame: Codable, Hashable, Identifiable, Sendable {
 
     var id: UInt32 { appID }
 
+    /// A game the player imported themselves (LocalGames) rather than one Steam delivered:
+    /// nothing about it comes from PICS, so Steam's actions don't apply to it.
+    var isLocal: Bool { LocalGameRegistry.isLocal(appID) }
+
+    /// A local game as a library entry: no artwork from Steam (the grid falls back to the
+    /// name), no branches or store metadata.
+    init(local game: LocalGame) {
+        appID = game.appID
+        name = game.name
+        isVisualNovel = true
+    }
+
     init(_ app: AppInfo) {
         appID = app.appID
         name = app.name

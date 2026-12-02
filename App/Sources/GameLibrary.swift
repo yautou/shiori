@@ -127,6 +127,8 @@ final class GameLibrary {
         self.session = session
         try? FileManager.default.createDirectory(at: Self.gamesDirectory, withIntermediateDirectories: true)
         scan()
+        // Games the player put in Documents/Games while Shiori wasn't running.
+        adoptLocalGames()
     }
 
     /// The game's status with its latest progress. Reading it follows every progress report
@@ -196,6 +198,114 @@ final class GameLibrary {
         )
     }
 
+    // MARK: - Local games
+
+    /// Adopts the games the player put in `Documents/Games` themselves — through the Files
+    /// app, Finder, or iTunes' File Sharing — with no import step and no copy: a folder with
+    /// no `game.json` becomes a local game, its files move under `base/` on the same volume
+    /// (instant, whatever their size), and the engine is read off the files themselves.
+    ///
+    /// A folder named `<digits>-<slug>` is left alone: that's how a download names its folder,
+    /// and one still downloading must not be mistaken for a game the player dropped in.
+    func adoptLocalGames() {
+        let fm = FileManager.default
+        let names = (try? fm.contentsOfDirectory(atPath: Self.gamesDirectory.path)) ?? []
+        var adopted = false
+        for name in names.sorted() where !name.hasPrefix(".") {
+            let url = Self.gamesDirectory.appendingPathComponent(name, isDirectory: true)
+            var isFolder: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue,
+                  !fm.fileExists(atPath: url.appendingPathComponent("game.json").path),
+                  !Self.isDownloadFolder(name)
+            else { continue }
+            adopt(url, folderName: name)
+            adopted = true
+        }
+        // A `local.json` dropped in after the game was adopted (a GARbro title worked out
+        // later) updates its entry: the folder's name can't carry one.
+        for local in LocalGames.shared.games {
+            guard let metadata = Self.localMetadata(in: folder(appID: local.appID, name: local.name)),
+                  let title = metadata.garbro?.nilIfBlank, title != local.garbroTitle
+            else { continue }
+            LocalGames.shared.setGarbroTitle(title, for: local.appID)
+        }
+        if adopted { scan() }
+    }
+
+    /// One dropped folder: named from `local.json` when it has one, moved to the library's own
+    /// naming (`<appid>-<slug>`), its files put under `base/`, and a record written with the
+    /// engine its files point at — none, if it doesn't recognise them, which `scan()` looks
+    /// at again on the next launch (so adding the missing files later fixes it).
+    private func adopt(_ folder: URL, folderName: String) {
+        let fm = FileManager.default
+        let metadata = Self.localMetadata(in: folder)
+        let name = metadata?.name?.nilIfBlank ?? folderName
+        let local = LocalGames.shared.add(name: name, garbroTitle: metadata?.garbro)
+        let target = Self.gamesDirectory.appendingPathComponent("\(local.appID)-\(Self.slug(name))", isDirectory: true)
+        do {
+            try fm.moveItem(at: folder, to: target)
+        } catch {
+            LocalGames.shared.remove(appID: local.appID)
+            log.error("Couldn't adopt \(folderName, privacy: .public): \(String(describing: error), privacy: .public)")
+            return
+        }
+        let base = target.appendingPathComponent("base", isDirectory: true)
+        if !fm.fileExists(atPath: base.path) {
+            try? fm.createDirectory(at: base, withIntermediateDirectories: true)
+            let children = (try? fm.contentsOfDirectory(at: target, includingPropertiesForKeys: nil)) ?? []
+            for child in children where !["base", LocalGameMetadata.fileName].contains(child.lastPathComponent) {
+                try? fm.moveItem(at: child, to: base.appendingPathComponent(child.lastPathComponent))
+            }
+            try? unwrapSingleFolder(base)
+        }
+        let engine = EngineDetection.detect(gameRoot: base)
+        let record = GameRecord(appID: local.appID, name: name, engine: engine, depots: [],
+                                installedAt: .now, sizeBytes: Self.sizeOnDisk(of: base), branch: nil)
+        try? Self.encoder.encode(record).write(to: target.appendingPathComponent("game.json"), options: .atomic)
+        log.notice("Adopted local game \(local.appID): \(engine?.engine ?? "unknown", privacy: .public) \(engine?.version ?? "?", privacy: .public)")
+    }
+
+    /// Whether a folder name is one of a download's (`<appid>-<slug>`, ids below the local range).
+    private static func isDownloadFolder(_ folderName: String) -> Bool {
+        guard let dash = folderName.firstIndex(of: "-"),
+              let appID = UInt32(folderName[folderName.startIndex ..< dash])
+        else { return false }
+        return appID < LocalGameRegistry.idBase
+    }
+
+    private static func localMetadata(in folder: URL) -> LocalGameMetadata? {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(LocalGameMetadata.fileName)) else { return nil }
+        return try? JSONDecoder().decode(LocalGameMetadata.self, from: data)
+    }
+
+    /// A game wrapped in one folder (`SummerPockets/data.xp3`) is moved up, so the folder
+    /// Shiori detects and runs is the game's own.
+    private nonisolated static func unwrapSingleFolder(_ base: URL) throws {
+        let fm = FileManager.default
+        let names = try fm.contentsOfDirectory(atPath: base.path).filter { !$0.hasPrefix(".") }
+        guard names.count == 1 else { return }
+        let only = base.appendingPathComponent(names[0], isDirectory: true)
+        var isFolder: ObjCBool = false
+        guard fm.fileExists(atPath: only.path, isDirectory: &isFolder), isFolder.boolValue,
+              EngineDetection.detect(gameRoot: base) == nil
+        else { return }
+        for child in try fm.contentsOfDirectory(at: only, includingPropertiesForKeys: nil) {
+            try fm.moveItem(at: child, to: base.appendingPathComponent(child.lastPathComponent))
+        }
+        try fm.removeItem(at: only)
+    }
+
+    nonisolated static func sizeOnDisk(of folder: URL) -> UInt64 {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .totalFileAllocatedSizeKey]
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys)) else { return 0 }
+        var total: UInt64 = 0
+        for case let url as URL in walker {
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            total += UInt64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
+        }
+        return total
+    }
+
     /// Rebuilds statuses from disk: `game.json` means installed, leftover bookkeeping means paused.
     func scan() {
         let fm = FileManager.default
@@ -211,6 +321,9 @@ final class GameLibrary {
                Self.isEmptyFolder(url.deletingLastPathComponent().appendingPathComponent("base", isDirectory: true)) {
                 try? fm.removeItem(at: Self.installsDirectory.appendingPathComponent(String(record.appID), isDirectory: true))
                 statuses[record.appID] = .notInstalled
+                // A local game's files can't be downloaded again: it just isn't installed
+                // here any more (the entry stays, so adding it again keeps its name).
+                if LocalGameRegistry.isLocal(record.appID) { continue }
                 missingFiles[record.appID] = record.name
                 continue
             }
@@ -304,6 +417,8 @@ final class GameLibrary {
     }
 
     private func startDownload(appID: UInt32, name: String) {
+        // Steam has nothing to deliver for a game the player brought themselves.
+        guard !LocalGameRegistry.isLocal(appID) else { return }
         guard tasks[appID] == nil else { return }
         #if DEBUG
         if fakeDownloads.contains(appID) { return startFakeDownload(appID: appID, name: name) }
@@ -493,6 +608,7 @@ final class GameLibrary {
 
     /// Looks up whether the game has Steam Cloud (a read-only app info request).
     func loadSteamCloudSupport(_ appID: UInt32) async {
+        guard !LocalGameRegistry.isLocal(appID) else { return }
         guard steamCloudSupport[appID] == nil, case .loggedOn = await session.state,
               let app = try? await session.appInfo([appID]).first else { return }
         // Steam lists the feature as store category 23 ("Steam Cloud"); save rules count too.
@@ -525,6 +641,8 @@ final class GameLibrary {
     /// when the game's cloud rules name the save folder. Every Steam Cloud pull and push
     /// checks it, whatever asked (Sync Now, the launcher, the TV page, catch-up, leaving).
     func usesSteamCloud(_ appID: UInt32) -> Bool {
+        // A local game isn't on Steam, so it has no cloud of its own to sync with.
+        guard !LocalGameRegistry.isLocal(appID) else { return false }
         guard case let .installed(record) = statuses[appID] else { return false }
         switch record.engine?.engine {
         case "artemis", "luca", "catsystem2": return false
@@ -1331,6 +1449,8 @@ final class GameLibrary {
     // MARK: - Verify
 
     func verify(appID: UInt32) {
+        // There are no Steam manifests to check a game the player brought against.
+        guard !LocalGameRegistry.isLocal(appID) else { return }
         guard tasks[appID] == nil, case let .installed(record) = statuses[appID] else { return }
         let install = install(appID: appID, folder: folder(appID: appID, name: record.name))
         statuses[appID] = .verifying(VerifyProgress(totalBytes: record.sizeBytes, checkedBytes: 0))
@@ -1382,6 +1502,8 @@ final class GameLibrary {
         try? install(appID: appID, folder: folder).removeState()
         try? FileManager.default.removeItem(at: Self.runtimeCache(appID: appID))
         try? FileManager.default.removeItem(at: folder)
+        // A local game's entry goes with its files: nothing else knows the game exists.
+        LocalGames.shared.remove(appID: appID)
         #if os(tvOS)
         Self.forget(appID: appID)
         restoring.remove(appID)

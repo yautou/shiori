@@ -1,0 +1,126 @@
+name: Build
+
+# Shiori links five engine frameworks that the repository doesn't carry (Vendor/ is
+# gitignored): FFmpeg, krkr2 (KiriKit), siglus_rs (SiglusKit), libvpx (LucaKit) and the
+# Ren'Py runtimes, each built by its own repository's script. This builds them on a macOS
+# runner, then the app itself, and uploads an unsigned .ipa: sign it locally (Xcode,
+# Sideloadly, AltStore) to put it on a device.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [local-games]
+
+env:
+  # The git proxy some networks sit behind drops github.com's HTTP/2 framing.
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: http.version
+  GIT_CONFIG_VALUE_0: HTTP/1.1
+
+jobs:
+  build:
+    # xcode-27: macOS 27 with Xcode 27. The app calls an iOS 27 API
+    # (toolbarMinimizationBehavior) behind #available, so the Xcode 26 image can't compile it.
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - name: Check out Shiori
+        uses: actions/checkout@v4
+        with:
+          path: shiori
+
+      - name: Check out the engine repositories
+        uses: actions/checkout@v4
+        with:
+          repository: OWCramer/KiriKit
+          path: engines/KiriKit
+      - uses: actions/checkout@v4
+        with:
+          repository: OWCramer/SiglusKit
+          path: engines/SiglusKit
+      - uses: actions/checkout@v4
+        with:
+          repository: OWCramer/LucaKit
+          path: engines/LucaKit
+
+      - name: Cache the engines
+        uses: actions/cache@v4
+        with:
+          path: |
+            shiori/Vendor
+            engines/KiriKit/Vendor
+            engines/SiglusKit/Vendor
+            engines/LucaKit/Vendor
+          key: vendor-v1-${{ runner.os }}-${{ github.sha }}
+          restore-keys: vendor-v1-${{ runner.os }}-
+
+      - name: Install tools
+        run: |
+          brew install xcodegen
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          xcodebuild -version
+
+      - name: Build FFmpeg
+        working-directory: shiori
+        run: |
+          Scripts/ffmpeg/fetch-ffmpeg.sh
+          Scripts/ffmpeg/build-ios-ffmpeg.sh
+
+      - name: Build KiriKiri (krkr2)
+        working-directory: engines/KiriKit
+        run: |
+          Scripts/krkr2/fetch.sh
+          Scripts/krkr2/build-framework.sh
+
+      - name: Build SiglusEngine (siglus_rs)
+        working-directory: engines/SiglusKit
+        run: |
+          Scripts/siglus/fetch-siglus.sh
+          Scripts/siglus/build-ios-framework.sh
+
+      - name: Build libvpx (Luca System)
+        working-directory: engines/LucaKit
+        run: |
+          Scripts/luca/fetch-vpx.sh
+          Scripts/luca/build-ios-vpx.sh
+
+      - name: Build the Ren'Py runtimes
+        working-directory: shiori
+        run: Scripts/build-renpy-runtimes.sh
+
+      - name: Collect the frameworks
+        working-directory: shiori
+        run: |
+          cp -R ../engines/KiriKit/Vendor/ShioriKrkr.xcframework \
+                ../engines/SiglusKit/Vendor/ShioriSiglus.xcframework \
+                ../engines/LucaKit/Vendor/ShioriVPX.xcframework Vendor/
+          ls Vendor
+
+      - name: Generate the project
+        working-directory: shiori
+        run: xcodegen generate
+
+      - name: Build the app
+        working-directory: shiori
+        run: |
+          xcodebuild -project Shiori.xcodeproj \
+            -scheme Shiori \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER=com.owencramer.shiori2 \
+            build
+
+      - name: Package an unsigned .ipa
+        working-directory: shiori
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/Shiori.app out/Payload/
+          cd out && zip -qry Shiori-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shiori-unsigned-ipa
+          path: shiori/out/Shiori-unsigned.ipa
+          retention-days: 14

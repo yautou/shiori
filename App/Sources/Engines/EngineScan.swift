@@ -130,7 +130,10 @@ final class EngineScanStore {
 
     /// Queues games that haven't been scanned. Scans run one at a time, gently.
     func scan(_ appIDs: [UInt32], force: Bool = false) {
-        for appID in appIDs where (force || results[appID] == nil) && !queue.contains(appID) && scanning != appID {
+        // A local game's engine was read off its own files at import: Steam has no manifests
+        // to scan it against.
+        for appID in appIDs where !LocalGameRegistry.isLocal(appID) && (force || results[appID] == nil)
+            && !queue.contains(appID) && scanning != appID {
             queue.append(appID)
         }
         startWorker()

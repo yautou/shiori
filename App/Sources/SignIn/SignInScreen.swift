@@ -33,8 +33,11 @@ struct SignInScreen: View {
                     HStack(alignment: .center, spacing: 48) {
                         SignInIntro(alignment: .leading, showsFeatures: true)
                             .frame(maxWidth: 380, alignment: .leading)
-                        card
-                            .frame(maxWidth: 440)
+                        VStack(spacing: 16) {
+                            card
+                            localGame
+                        }
+                        .frame(maxWidth: 440)
                     }
                     .frame(maxWidth: 900)
                 } else {
@@ -42,6 +45,7 @@ struct SignInScreen: View {
                         // On a phone, what Shiori does shows with the form; the QR code and later steps need the room.
                         SignInIntro(alignment: .center, showsFeatures: isForm)
                         card
+                        localGame
                     }
                     .frame(maxWidth: 440)
                 }
@@ -71,6 +75,19 @@ struct SignInScreen: View {
 
     private var card: some View {
         SignInStepCard(step: step, useAccountName: useAccountName, useQR: useQR)
+    }
+
+    /// The way in without an account: a visual novel from the player's own computer plays on
+    /// the engines Shiori ships, so the library is worth having before Steam is involved.
+    private var localGame: some View {
+        VStack(spacing: 6) {
+            Label("Or Bring Your Own", systemImage: "folder")
+                .font(.subheadline)
+            Text("Put a visual novel's folder in Files › On My iPhone › Shiori › Games and it plays here, without an account.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
     }
 
     private func useAccountName() {

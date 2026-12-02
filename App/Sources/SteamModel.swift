@@ -21,8 +21,15 @@ final class SteamModel {
 
     private(set) var state: SessionState = .signedOut
     private(set) var signIn: SignIn = .idle
-    /// Owned games, from the on-disk cache until Steam answers, with picked artwork applied.
-    var library: [LibraryGame] { steamLibrary.map(artwork.apply) }
+    /// Owned games, from the on-disk cache until Steam answers, with picked artwork applied,
+    /// and the games the player imported themselves beside them.
+    var library: [LibraryGame] { (steamLibrary + localLibrary).map(artwork.apply) }
+    /// Local games as library entries. Reading `LocalGames` here is what makes the library
+    /// follow an import or a removal: the observation tracking reaches through this.
+    private var localLibrary: [LibraryGame] { LocalGames.shared.games.map(LibraryGame.init(local:)) }
+    /// Whether anything in the library came from the player rather than Steam: the library is
+    /// usable without signing in when it did.
+    var hasLocalGames: Bool { !LocalGames.shared.games.isEmpty }
     /// Owned games as Steam describes them.
     private var steamLibrary: [LibraryGame] = LibraryCache.load()
     /// Alternate artwork picked from SteamGridDB.

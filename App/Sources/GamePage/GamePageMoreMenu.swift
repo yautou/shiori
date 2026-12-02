@@ -61,7 +61,7 @@ struct GamePageMoreMenu: View {
             }
             .pickerStyle(.menu)
         }
-        if state.installedEngine == nil {
+        if state.installedEngine == nil, !game.isLocal {
             Button("Check Engine Again", systemImage: "magnifyingglass", action: checkEngine)
                 .disabled(!state.isLoggedOn)
         }
@@ -78,7 +78,10 @@ struct GamePageMoreMenu: View {
             if state.installedEngine == "artemis" {
                 Button("Browse Archives", systemImage: "archivebox", action: browseArchives)
             }
-            Button("Verify Files", systemImage: "checkmark.shield", action: verify)
+            // Steam's manifests are what Verify Files checks against, and a local game has none.
+            if !game.isLocal {
+                Button("Verify Files", systemImage: "checkmark.shield", action: verify)
+            }
             Button("Import Patch…", systemImage: "square.and.arrow.down", action: importPatch)
             Button("Open Folder in Files", systemImage: "folder", action: openFolder)
             if state.hasPatches {

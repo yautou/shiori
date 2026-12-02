@@ -24,9 +24,10 @@ import Foundation
 enum GARbroDatabase {
     static let source = URL(string: "https://raw.githubusercontent.com/crskycode/GARbro/master/ArcFormats/Resources/Formats.dat")!
 
-    /// The GARbro title for a Steam game: the compatibility list's `garbro` field, else the
-    /// titles mapped before the list carried it.
+    /// The GARbro title for a game: a local game's own (LocalGames), else the compatibility
+    /// list's `garbro` field for a Steam game, else the titles mapped before the list carried it.
     static func title(appID: UInt32) -> String? {
+        if let local = LocalGameRegistry.garbroTitle(appID) { return local }
         if let title = CompatibilityStore.cachedEntry(appID: appID, engine: "kirikiri")?.garbro { return title }
         return [1094930: "KARAKARA 2", 487430: "KARAKARA 2", 745850: "KARAKARA 2",
                 555640: "Japanese School Life",

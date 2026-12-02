@@ -19,7 +19,9 @@ struct FilesSection: View {
 
     var body: some View {
         GamePageSection(title: "Files & Storage",
-                        footer: "base holds Steam's files; patch holds your changes.") {
+                        footer: game.isLocal
+                            ? "base holds the game's files; patch holds your changes."
+                            : "base holds Steam's files; patch holds your changes.") {
             GamePageValueRow(title: "On this \(UIDevice.current.localizedModel)",
                              value: record.sizeBytes.formatted(.byteCount(style: .file)))
             GamePageValueRow(title: "Downloaded", value: record.installedAt.formatted(date: .abbreviated, time: .omitted),
@@ -38,9 +40,11 @@ struct FilesSection: View {
                     Button("Browse Archives", systemImage: "archivebox", action: browseArchives)
                 }
             }
-            GamePageRow {
-                Button("Verify Files", systemImage: "checkmark.shield", action: verify)
-                    .disabled(isVerifying)
+            if !game.isLocal {
+                GamePageRow {
+                    Button("Verify Files", systemImage: "checkmark.shield", action: verify)
+                        .disabled(isVerifying)
+                }
             }
             if let report = games.verifyReports[appID] {
                 GamePageRow {

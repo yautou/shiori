@@ -114,6 +114,8 @@ struct ShioriApp: App {
             case .inactive where old == .active:
                 shiori_renpy_will_resign_active()
             case .active:
+                // Games dropped into Shiori's folder in the Files app while it was open.
+                games.adoptLocalGames()
                 // Settings other devices changed through iCloud Keychain.
                 curation.reload()
                 collections.reload()
@@ -285,7 +287,9 @@ struct RootView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if (steam.isLoggedOn || steam.hasStoredSession || Self.previewLibrary) && !Self.screenshotSignIn {
+        // A library of the player's own games needs no account: signing in is what Steam's
+        // games need, not what Shiori needs.
+        if (steam.isLoggedOn || steam.hasStoredSession || steam.hasLocalGames || Self.previewLibrary) && !Self.screenshotSignIn {
             #if os(tvOS)
             // Apple TV has its own library (design A, Phase 15), the same for remote and pad.
             TVHomeView()

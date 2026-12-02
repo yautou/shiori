@@ -165,7 +165,7 @@ targets:
       - sdk: StoreKit.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.owencramer.vnhub
+        PRODUCT_BUNDLE_IDENTIFIER: com.owencramer.shiori2
         PRODUCT_NAME: Shiori
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
@@ -255,7 +255,7 @@ targets:
       - sdk: StoreKit.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.owencramer.vnhub
+        PRODUCT_BUNDLE_IDENTIFIER: com.owencramer.shiori2
         PRODUCT_NAME: Shiori
         TARGETED_DEVICE_FAMILY: "3"
         GENERATE_INFOPLIST_FILE: YES
